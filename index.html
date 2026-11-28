@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f4c5c">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="description" content="Carte touristique de la Corse : villes, paysages, plages et activités à découvrir.">
+  <title>Découvrir la Corse – Carte touristique</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root {
+      --fond: #f7f4ee;
+      --carte: #ffffff;
+      --texte: #1f2933;
+      --texte-doux: #4a5865;
+      --bordure: #d9d2c3;
+      --accent: #0f4c5c;
+      --c-ville: #b5432b;
+      --c-nature: #2f6f4e;
+      --c-mer: #1b6aa5;
+      --c-activite: #6b4a9e;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --fond: #0f1a21;
+        --carte: #17252f;
+        --texte: #eef2f5;
+        --texte-doux: #b7c3cd;
+        --bordure: #2d4150;
+        --accent: #8cc4f0;
+        --c-ville: #f0937e;
+        --c-nature: #86d1a5;
+        --c-mer: #8cc4f0;
+        --c-activite: #c6a8f0;
+      }
+    }
+
+    [hidden] { display: none !important; }
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--fond);
+      color: var(--texte);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      font-size: 1.0625rem;
+      line-height: 1.55;
+    }
+
+    .vc {
+      position: absolute;
+      width: 1px; height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+    .lien-evitement {
+      position: absolute; left: -999px; top: 0;
+      background: #fff; color: #0f4c5c;
+      padding: .7rem 1rem; z-index: 2000; font-weight: 600;
+    }
+    .lien-evitement:focus { left: 0; }
+
+    a { color: var(--accent); text-underline-offset: 3px; }
+    a:focus-visible, button:focus-visible {
+      outline: 3px solid #ffb703;
+      outline-offset: 2px;
+    }
+
+    /* ---------- En-tête ---------- */
+    .entete {
+      background: linear-gradient(135deg, #0f4c5c 0%, #1b6aa5 100%);
+      color: #fff;
+      padding: 1.75rem 1.25rem 1.5rem;
+    }
+    .entete > div, main, footer { max-width: 62rem; margin: 0 auto; }
+    .entete h1 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(2rem, 7vw, 3rem);
+      line-height: 1.1;
+      letter-spacing: -.01em;
+    }
+    .auteurs { margin: .4rem 0 0; font-size: 1.1rem; font-weight: 600; }
+    .sous-titre { margin: .5rem 0 0; font-size: 1.15rem; }
+    .aide { margin: .5rem 0 0; font-size: .95rem; opacity: .95; }
+
+    main { padding: 1.25rem; }
+
+    /* ---------- Carte ---------- */
+    #carte {
+      height: 68vh;
+      min-height: 22rem;
+      max-height: 44rem;
+      border-radius: 14px;
+      border: 1px solid var(--bordure);
+      background: #dce8ee;
+      overflow: hidden;
+    }
+    .carte-erreur {
+      margin: 0; padding: 1.25rem; color: #1f2933;
+    }
+    .leaflet-container { font-family: inherit; }
+    .leaflet-popup-content { font-size: 1rem; line-height: 1.45; margin: 12px 14px; }
+    .leaflet-popup-content .popup p { margin: 0 0 .45rem; }
+    .leaflet-popup-content .popup p:last-child { margin-bottom: 0; }
+    .leaflet-popup-content .popup .popup-titre { font-weight: 700; font-size: 1.1rem; }
+    .leaflet-popup-content .popup .popup-faire { color: #34414d; }
+
+    .pin { background: none; border: 0; }
+    .pin span {
+      display: flex; align-items: center; justify-content: center;
+      width: 30px; height: 30px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 1px 5px rgba(0, 0, 0, .55);
+      font-size: 14px; line-height: 1;
+    }
+    .carte-note {
+      margin: .75rem 0 0; padding: .7rem .9rem;
+      border-left: 5px solid #ffb703; border-radius: 8px;
+      background: var(--carte); color: var(--texte);
+      font-size: .95rem;
+    }
+    .pin-ville span { background: #b5432b; }
+    .pin-nature span { background: #2f6f4e; }
+    .pin-mer span { background: #1b6aa5; }
+    .pin-activite span { background: #6b4a9e; }
+    .pin:focus span, .pin:focus-visible span { outline: 3px solid #ffb703; outline-offset: 2px; }
+
+    .legende {
+      display: flex; flex-wrap: wrap; gap: .4rem 1.1rem;
+      list-style: none; margin: .75rem 0 0; padding: 0;
+      font-size: .95rem; color: var(--texte-doux);
+    }
+
+    /* ---------- Liste ---------- */
+    h2 { font-size: 1.5rem; margin: 2rem 0 .75rem; font-family: Georgia, "Times New Roman", serif; }
+
+    .filtres { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+    .filtre {
+      font: inherit; font-size: .98rem;
+      min-height: 44px;
+      padding: .45rem 1rem;
+      border: 2px solid var(--accent);
+      border-radius: 999px;
+      background: transparent;
+      color: var(--accent);
+      cursor: pointer;
+    }
+    .filtre[aria-pressed="true"] { background: var(--accent); color: var(--fond); font-weight: 600; }
+
+    .lieux {
+      list-style: none; margin: 1rem 0 0; padding: 0;
+      display: grid; gap: 1rem;
+      grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+    }
+    .lieu article {
+      height: 100%;
+      background: var(--carte);
+      border: 1px solid var(--bordure);
+      border-left-width: 8px;
+      border-radius: 12px;
+      padding: 1rem 1.1rem 1.1rem;
+    }
+    .lieu-ville article { border-left-color: var(--c-ville); }
+    .lieu-nature article { border-left-color: var(--c-nature); }
+    .lieu-mer article { border-left-color: var(--c-mer); }
+    .lieu-activite article { border-left-color: var(--c-activite); }
+
+    .lieu-tag { margin: 0 0 .15rem; font-size: .88rem; font-weight: 700; letter-spacing: .02em; }
+    .lieu-ville .lieu-tag { color: var(--c-ville); }
+    .lieu-nature .lieu-tag { color: var(--c-nature); }
+    .lieu-mer .lieu-tag { color: var(--c-mer); }
+    .lieu-activite .lieu-tag { color: var(--c-activite); }
+
+    .lieu h3 { margin: 0 0 .4rem; font-size: 1.3rem; line-height: 1.25; }
+    .lieu p { margin: 0 0 .6rem; }
+    .lieu-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .9rem 0 0 !important; }
+    .btn-carte {
+      font: inherit; font-weight: 600; font-size: .98rem;
+      min-height: 44px;
+      padding: .5rem 1rem;
+      border: 0; border-radius: 10px;
+      background: var(--accent); color: var(--fond);
+      cursor: pointer;
+    }
+    .lieu-actions a { font-size: .95rem; }
+
+    footer { padding: 0 1.25rem 2.5rem; color: var(--texte-doux); font-size: .95rem; }
+    footer p { margin: 0 0 .5rem; }
+  </style>
+</head>
+
+<body>
+  <a class="lien-evitement" href="#liste">Aller à la liste des lieux</a>
+
+  <header class="entete">
+    <div>
+      <h1>Découvrir la Corse</h1>
+      <p class="auteurs">Par Maxime et Paul</p>
+      <p class="sous-titre">L'Île de Beauté en 16 lieux et activités à ne pas manquer</p>
+      <p class="aide">Touche un symbole sur la carte pour lire sa description, ou choisis un lieu dans la liste.</p>
+    </div>
+  </header>
+
+  <main>
+    <section aria-labelledby="t-carte">
+      <h2 id="t-carte" class="vc">Carte interactive</h2>
+      <div id="carte" role="region" aria-label="Carte interactive de la Corse">
+        <noscript><p class="carte-erreur">La carte interactive a besoin de JavaScript. Utilise la liste ci-dessous.</p></noscript>
+      </div>
+      <p id="carte-note" class="carte-note" role="status" hidden>Le fond de carte ne s'affiche pas ici (c'est fréquent dans un simple aperçu de fichier). Les symboles restent cliquables. Ouvre la page depuis son adresse web pour voir la carte complète.</p>
+      <ul class="legende" aria-label="Légende de la carte">
+        <li><span aria-hidden="true">🏛️</span> Ville et patrimoine</li>
+        <li><span aria-hidden="true">⛰️</span> Nature et paysages</li>
+        <li><span aria-hidden="true">🏖️</span> Mer et plages</li>
+        <li><span aria-hidden="true">🥾</span> Randonnée et activités</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="t-liste" id="liste">
+      <h2 id="t-liste">Les lieux à découvrir</h2>
+      <div class="filtres" role="group" aria-label="Filtrer par type de lieu">
+        <button type="button" class="filtre" data-cat="tous" aria-pressed="true">Tout voir</button>
+        <button type="button" class="filtre" data-cat="ville" aria-pressed="false"><span aria-hidden="true">🏛️</span> Ville et patrimoine</button>
+        <button type="button" class="filtre" data-cat="nature" aria-pressed="false"><span aria-hidden="true">⛰️</span> Nature et paysages</button>
+        <button type="button" class="filtre" data-cat="mer" aria-pressed="false"><span aria-hidden="true">🏖️</span> Mer et plages</button>
+        <button type="button" class="filtre" data-cat="activite" aria-pressed="false"><span aria-hidden="true">🥾</span> Randonnée et activités</button>
+      </div>
+      <p id="compteur" class="vc" role="status" aria-live="polite"></p>
+      <ul class="lieux" role="list">
+      <li class="lieu lieu-ville" id="ajaccio" data-cat="ville" data-lat="41.9192" data-lng="8.7386" data-zoom="12">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">🏛️</span> Ville et patrimoine</p>
+          <h3>Ajaccio</h3>
+          <p class="lieu-desc">Capitale de la Corse-du-Sud et ville natale de Napoléon Ier, au fond d&#x27;une belle baie.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Visiter la maison Bonaparte et se promener sur le port.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Ajaccio sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=41.9192&amp;mlon=8.7386#map=13/41.9192/8.7386" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-ville" id="bastia" data-cat="ville" data-lat="42.701" data-lng="9.451" data-zoom="12">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">🏛️</span> Ville et patrimoine</p>
+          <h3>Bastia</h3>
+          <p class="lieu-desc">Grande ville du nord-est, connue pour son Vieux-Port aux façades colorées et sa citadelle génoise.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Flâner autour du Vieux-Port et monter à la citadelle.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Bastia sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=42.701&amp;mlon=9.451#map=13/42.701/9.451" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-ville" id="calvi" data-cat="ville" data-lat="42.5675" data-lng="8.7571" data-zoom="12">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">🏛️</span> Ville et patrimoine</p>
+          <h3>Calvi</h3>
+          <p class="lieu-desc">Citadelle génoise perchée sur un rocher face à la mer, avec une longue plage de sable.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Monter à la citadelle puis se baigner sur la plage.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Calvi sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=42.5675&amp;mlon=8.7571#map=13/42.5675/8.7571" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-ville" id="bonifacio" data-cat="ville" data-lat="41.3874" data-lng="9.159" data-zoom="12">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">🏛️</span> Ville et patrimoine</p>
+          <h3>Bonifacio</h3>
+          <p class="lieu-desc">Ville perchée sur des falaises de calcaire blanc, tout au sud, face à la Sardaigne.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Faire une balade en bateau au pied des falaises et descendre l&#x27;escalier du roi d&#x27;Aragon.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Bonifacio sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=41.3874&amp;mlon=9.159#map=13/41.3874/9.159" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-ville" id="corte" data-cat="ville" data-lat="42.3066" data-lng="9.1497" data-zoom="12">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">🏛️</span> Ville et patrimoine</p>
+          <h3>Corte</h3>
+          <p class="lieu-desc">Ville de montagne au centre de l&#x27;île, capitale de la Corse indépendante au XVIIIe siècle. Elle a une citadelle et une université.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Visiter la citadelle et son musée.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Corte sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=42.3066&amp;mlon=9.1497#map=13/42.3066/9.1497" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-nature" id="piana" data-cat="nature" data-lat="42.25" data-lng="8.655" data-zoom="12">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">⛰️</span> Nature et paysages</p>
+          <h3>Calanques de Piana</h3>
+          <p class="lieu-desc">Falaises de granit rouge-orangé sculptées par le vent et la mer. Elles sont classées au patrimoine mondial de l&#x27;UNESCO.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Les admirer depuis la route panoramique ou en balade à pied.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Calanques de Piana sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=42.25&amp;mlon=8.655#map=13/42.25/8.655" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-nature" id="scandola" data-cat="nature" data-lat="42.368" data-lng="8.55" data-zoom="11">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">⛰️</span> Nature et paysages</p>
+          <h3>Réserve de Scandola</h3>
+          <p class="lieu-desc">Réserve naturelle accessible par la mer, où vivent balbuzards pêcheurs et mérous. Classée à l&#x27;UNESCO depuis 1983.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Faire une excursion en bateau depuis Porto ou Calvi, avec une escale à Girolata.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Réserve de Scandola sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=42.368&amp;mlon=8.55#map=13/42.368/8.55" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-nature" id="agriates" data-cat="nature" data-lat="42.67" data-lng="9.16" data-zoom="11">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">⛰️</span> Nature et paysages</p>
+          <h3>Désert des Agriates</h3>
+          <p class="lieu-desc">Vaste zone sauvage de maquis, sans village, bordée de plages comme Saleccia et Lotu.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Rejoindre les plages en bateau depuis Saint-Florent ou à pied.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Désert des Agriates sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=42.67&amp;mlon=9.16#map=13/42.67/9.16" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-nature" id="capcorse" data-cat="nature" data-lat="42.972" data-lng="9.351" data-zoom="10">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">⛰️</span> Nature et paysages</p>
+          <h3>Cap Corse</h3>
+          <p class="lieu-desc">Péninsule étroite au nord de l&#x27;île, avec des villages de pierre, des tours génoises et des routes en corniche.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Faire le tour du Cap en voiture et s&#x27;arrêter dans le petit port de Centuri.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Cap Corse sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=42.972&amp;mlon=9.351#map=13/42.972/9.351" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-mer" id="palombaggia" data-cat="mer" data-lat="41.54" data-lng="9.333" data-zoom="13">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">🏖️</span> Mer et plages</p>
+          <h3>Plage de Palombaggia</h3>
+          <p class="lieu-desc">Plage de sable fin bordée de pins parasols et de rochers rouges, près de Porto-Vecchio.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Se baigner dans une eau turquoise et se reposer à l&#x27;ombre des pins.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Plage de Palombaggia sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=41.54&amp;mlon=9.333#map=13/41.54/9.333" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-mer" id="lavezzi" data-cat="mer" data-lat="41.333" data-lng="9.26" data-zoom="12">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">🏖️</span> Mer et plages</p>
+          <h3>Îles Lavezzi</h3>
+          <p class="lieu-desc">Petit archipel d&#x27;îlots de granit au sud de Bonifacio, dans une réserve naturelle aux eaux très claires.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Partir en bateau depuis Bonifacio et nager avec un masque et un tuba.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Îles Lavezzi sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=41.333&amp;mlon=9.26#map=13/41.333/9.26" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-mer" id="sanguinaires" data-cat="mer" data-lat="41.8767" data-lng="8.5925" data-zoom="12">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">🏖️</span> Mer et plages</p>
+          <h3>Îles Sanguinaires</h3>
+          <p class="lieu-desc">Archipel rocheux à l&#x27;entrée du golfe d&#x27;Ajaccio, célèbre pour ses couchers de soleil rouges.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Admirer le coucher de soleil depuis la pointe de la Parata.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Îles Sanguinaires sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=41.8767&amp;mlon=8.5925#map=13/41.8767/8.5925" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-activite" id="gr20" data-cat="activite" data-lat="42.508" data-lng="8.858" data-zoom="9">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">🥾</span> Randonnée et activités</p>
+          <h3>GR20 (randonnée)</h3>
+          <p class="lieu-desc">Célèbre sentier de grande randonnée qui traverse la montagne corse du nord au sud, de Calenzana à Conca, sur environ 180 km.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Marcher une journée ou plusieurs jours de refuge en refuge. C&#x27;est exigeant : il faut bien se préparer.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir GR20 (randonnée) sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=42.508&amp;mlon=8.858#map=13/42.508/8.858" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-activite" id="bavella" data-cat="activite" data-lat="41.796" data-lng="9.23" data-zoom="12">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">🥾</span> Randonnée et activités</p>
+          <h3>Aiguilles de Bavella</h3>
+          <p class="lieu-desc">Massif d&#x27;aiguilles de granit dressées au-dessus de forêts de pins, dans le sud de l&#x27;île.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Randonner, faire du canyoning ou se rafraîchir dans les piscines naturelles.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Aiguilles de Bavella sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=41.796&amp;mlon=9.23#map=13/41.796/9.23" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-activite" id="restonica" data-cat="activite" data-lat="42.265" data-lng="9.095" data-zoom="12">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">🥾</span> Randonnée et activités</p>
+          <h3>Vallée de la Restonica</h3>
+          <p class="lieu-desc">Vallée sauvage près de Corte, avec des vasques d&#x27;eau claire et des lacs de montagne : Melo et Capitello.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Marcher jusqu&#x27;aux lacs de Melo et de Capitello.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Vallée de la Restonica sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=42.265&amp;mlon=9.095#map=13/42.265/9.095" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      <li class="lieu lieu-activite" id="train" data-cat="activite" data-lat="42.12" data-lng="9.111" data-zoom="11">
+        <article>
+          <p class="lieu-tag"><span aria-hidden="true">🥾</span> Randonnée et activités</p>
+          <h3>Train de Corse</h3>
+          <p class="lieu-desc">Le train relie Bastia, Corte et Ajaccio en traversant montagnes, forêts et viaducs. Il s&#x27;arrête à Vizzavona, au milieu de la forêt.</p>
+          <p class="lieu-faire"><strong>À faire :</strong> Voyager à bord et admirer les paysages par la fenêtre.</p>
+          <p class="lieu-actions">
+            <button type="button" class="btn-carte" aria-label="Voir Train de Corse sur la carte">Voir sur la carte</button>
+            <a href="https://www.openstreetmap.org/?mlat=42.12&amp;mlon=9.111#map=13/42.12/9.111" target="_blank" rel="noopener noreferrer">Ouvrir dans OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>
+          </p>
+        </article>
+      </li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <p>Page réalisée par Maxime et Paul · novembre 2026</p>
+    <p>Carte : © les contributeurs d'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap<span class="vc"> (s'ouvre dans un nouvel onglet)</span></a>. La position des lieux naturels est approximative.</p>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    /* Si le premier serveur ne répond pas, on essaie un second. */
+    if (typeof L === 'undefined') {
+      document.write('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">');
+      document.write('<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"><\/script>');
+    }
+  </script>
+  <script>
+(function () {
+  var CATS = {
+    ville: '🏛️', nature: '⛰️', mer: '🏖️', activite: '🥾'
+  };
+  var lieux = Array.prototype.slice.call(document.querySelectorAll('.lieu'));
+  var boutons = Array.prototype.slice.call(document.querySelectorAll('.filtre'));
+  var compteur = document.getElementById('compteur');
+  var zoneCarte = document.getElementById('carte');
+  var calmer = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var carteOk = (typeof L !== 'undefined');
+  var carte = null, groupe = null, marqueurs = {};
+  var LIMITES = [[41.3, 8.5], [43.05, 9.6]];
+
+  function creerPopup(li) {
+    var div = document.createElement('div');
+    div.className = 'popup';
+    var titre = document.createElement('p');
+    titre.className = 'popup-titre';
+    titre.textContent = li.querySelector('h3').textContent;
+    var desc = document.createElement('p');
+    desc.textContent = li.querySelector('.lieu-desc').textContent;
+    var faire = document.createElement('p');
+    faire.className = 'popup-faire';
+    faire.textContent = li.querySelector('.lieu-faire').textContent;
+    div.appendChild(titre);
+    div.appendChild(desc);
+    div.appendChild(faire);
+    return div;
+  }
+
+  if (carteOk) {
+    carte = L.map(zoneCarte, {
+      minZoom: 7,
+      maxZoom: 17,
+      zoomSnap: 0.25,
+      maxBounds: [[40.6, 7.6], [43.9, 10.6]],
+      maxBoundsViscosity: 0.8,
+      scrollWheelZoom: false
+    });
+
+    /* Fonds de carte : si le premier ne s'affiche pas (certains aperçus de
+       fichiers bloquent les images), on essaie automatiquement le suivant. */
+    var OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">les contributeurs d’OpenStreetMap</a>';
+    var FOURNISSEURS = [
+      { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+        opts: { subdomains: 'abcd', maxZoom: 19,
+                attribution: OSM + ' &copy; <a href="https://carto.com/attributions">CARTO</a>' } },
+      { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        opts: { maxZoom: 19, attribution: 'Fond de carte &copy; Esri' } },
+      { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        opts: { maxZoom: 19, attribution: OSM } }
+    ];
+    var noteCarte = document.getElementById('carte-note');
+    var fond = null;
+
+    function chargerFond(i) {
+      var f = FOURNISSEURS[i];
+      var opts = {};
+      for (var k in f.opts) { opts[k] = f.opts[k]; }
+      opts.referrerPolicy = 'strict-origin-when-cross-origin';
+      var couche = L.tileLayer(f.url, opts);
+      var chargees = 0, erreurs = 0, change = false;
+      couche.on('tileload', function () { chargees++; });
+      couche.on('tileerror', function () {
+        erreurs++;
+        if (change || chargees > 0 || erreurs < 3) { return; }
+        change = true;
+        setTimeout(function () {
+          carte.removeLayer(couche);
+          if (i + 1 < FOURNISSEURS.length) {
+            chargerFond(i + 1);
+          } else if (noteCarte) {
+            noteCarte.hidden = false;
+          }
+        }, 0);
+      });
+      couche.addTo(carte);
+      fond = couche;
+    }
+    chargerFond(0);
+
+    carte.fitBounds(LIMITES);
+    groupe = L.layerGroup().addTo(carte);
+
+    lieux.forEach(function (li) {
+      var cat = li.getAttribute('data-cat');
+      var nom = li.querySelector('h3').textContent;
+      var icone = L.divIcon({
+        className: 'pin pin-' + cat,
+        html: '<span aria-hidden="true">' + CATS[cat] + '</span>',
+        iconSize: [30, 30],
+        iconAnchor: [15, 15],
+        popupAnchor: [0, -17]
+      });
+      var m = L.marker(
+        [parseFloat(li.getAttribute('data-lat')), parseFloat(li.getAttribute('data-lng'))],
+        { icon: icone, title: nom, alt: nom, riseOnHover: true }
+      );
+      m.bindPopup(creerPopup(li), { maxWidth: 270 });
+      marqueurs[li.id] = m;
+      groupe.addLayer(m);
+
+      var bouton = li.querySelector('.btn-carte');
+      bouton.addEventListener('click', function () {
+        zoneCarte.scrollIntoView({ behavior: calmer ? 'auto' : 'smooth', block: 'center' });
+        carte.setView(m.getLatLng(), parseInt(li.getAttribute('data-zoom'), 10) || 11, { animate: !calmer });
+        m.openPopup();
+        var el = m.getElement && m.getElement();
+        if (el && el.focus) { el.focus({ preventScroll: true }); }
+      });
+    });
+  } else {
+    zoneCarte.innerHTML = '<p class="carte-erreur">La carte n’a pas pu se charger (connexion internet nécessaire). ' +
+      'Tu peux quand même utiliser la liste ci-dessous.</p>';
+    lieux.forEach(function (li) { li.querySelector('.btn-carte').hidden = true; });
+  }
+
+  function filtrer(cat) {
+    var visibles = [];
+    lieux.forEach(function (li) {
+      var ok = (cat === 'tous' || li.getAttribute('data-cat') === cat);
+      li.hidden = !ok;
+      if (ok) { visibles.push(li); }
+      if (carteOk) {
+        var m = marqueurs[li.id];
+        if (ok) { groupe.addLayer(m); } else { groupe.removeLayer(m); }
+      }
+    });
+    boutons.forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-cat') === cat ? 'true' : 'false');
+    });
+    compteur.textContent = visibles.length + (visibles.length > 1 ? ' lieux affichés' : ' lieu affiché');
+    if (carteOk) {
+      carte.closePopup();
+      if (cat === 'tous') {
+        carte.fitBounds(LIMITES, { animate: !calmer });
+      } else {
+        var pts = visibles.map(function (li) {
+          return [parseFloat(li.getAttribute('data-lat')), parseFloat(li.getAttribute('data-lng'))];
+        });
+        carte.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 10, animate: !calmer });
+      }
+    }
+  }
+
+  boutons.forEach(function (b) {
+    b.addEventListener('click', function () { filtrer(b.getAttribute('data-cat')); });
+  });
+})();
+  </script>
+</body>
+</html>
